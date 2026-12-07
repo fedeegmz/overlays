@@ -90,8 +90,8 @@
               Overlays es una app de escritorio que sirve zócalos, títulos,
               barras de progreso y cualquier plantilla HTML que armes como
               Browser Source para OBS, y te deja editarlos en tiempo real desde
-              un panel de control local. Sin cuentas, sin conexión a internet,
-              sin límites de overlays.uno.
+              un panel de control local o desde tu celular en la misma red. Sin
+              cuentas, sin conexión a internet, sin límites de overlays.uno.
             </p>
             <div class="hero-actions">
               <a
@@ -121,7 +121,8 @@
             </div>
             <div class="visual-body">
               <div class="visual-sidebar">
-                <div class="visual-nav-item active">Overlays</div>
+                <div class="visual-nav-item active">Inicio</div>
+                <div class="visual-nav-item">Checklists</div>
                 <div class="visual-nav-item">Ajustes</div>
               </div>
               <div class="visual-content">
@@ -163,7 +164,7 @@
             </div>
             <p class="section-sub">
               Un servidor local, plantillas que podés crear vos mismo y control
-              en tiempo real desde una sola app.
+              en tiempo real desde la app o desde tu celular.
             </p>
           </div>
 
@@ -189,7 +190,8 @@
               <div class="feature-desc">
                 Cada overlay se sirve por HTTP + WebSocket en
                 <code>127.0.0.1:4848</code>
-                (con fallback automático a 4849–4851), directo desde la app.
+                (con fallback automático a 4849–4851), directo desde la app. Las
+                URLs de OBS solo responden en tu propia computadora.
               </div>
             </div>
             <div class="feature-card">
@@ -215,7 +217,8 @@
               <div class="feature-desc">
                 Cada overlay es una carpeta con <code>overlay.json</code>, HTML,
                 CSS y JS. Creá las tuyas o partí de los ejemplos: zócalo, título
-                centrado, barra de progreso y marco de cámara.
+                centrado, barra de progreso y marco de cámara. Organizalas en
+                subcarpetas y navegalas como un explorador de archivos.
               </div>
             </div>
             <div class="feature-card">
@@ -316,6 +319,106 @@
                 cualquier momento con un clic.
               </div>
             </div>
+            <div class="feature-card">
+              <div class="feature-icon">
+                <svg
+                  aria-hidden="true"
+                  width="17"
+                  height="17"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <rect x="3" y="3" width="8" height="8" rx="1.5" />
+                  <rect x="13" y="3" width="8" height="8" rx="1.5" />
+                  <rect x="3" y="13" width="8" height="8" rx="1.5" />
+                  <path d="M17 13v8M13 17h8" />
+                </svg>
+              </div>
+              <div class="feature-title">Grupos de presets</div>
+              <div class="feature-desc">
+                Guardá todas las instancias abiertas como un grupo y arrancalas
+                juntas con un clic. Las URLs de OBS se mantienen, así no tenés
+                que volver a configurar las fuentes.
+              </div>
+            </div>
+            <div class="feature-card">
+              <div class="feature-icon">
+                <svg
+                  aria-hidden="true"
+                  width="17"
+                  height="17"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <rect x="6" y="2" width="12" height="20" rx="2" />
+                  <path d="M11 18h2" />
+                </svg>
+              </div>
+              <div class="feature-title">Control remoto desde el celular</div>
+              <div class="feature-desc">
+                Mostrá, actualizá u ocultá overlays y aplicá presets desde el
+                celular, conectado a la misma red. Se vincula con un código QR o
+                un PIN de 6 dígitos y se desactiva con un interruptor.
+              </div>
+            </div>
+            <div class="feature-card">
+              <div class="feature-icon">
+                <svg
+                  aria-hidden="true"
+                  width="17"
+                  height="17"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                  <path d="M17 8l-5-5-5 5M12 3v12" />
+                </svg>
+              </div>
+              <div class="feature-title">Subida de archivos por LAN</div>
+              <div class="feature-desc">
+                Mandá imágenes o videos a tu computadora desde otro dispositivo
+                de la red, sin cables ni servicios en la nube. Elegís la carpeta
+                de destino en Ajustes.
+              </div>
+            </div>
+            <div class="feature-card">
+              <div class="feature-icon">
+                <svg
+                  aria-hidden="true"
+                  width="17"
+                  height="17"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <path d="M9 6h11M9 12h11M9 18h11" />
+                  <path
+                    d="M3 6l1.5 1.5L7 5M3 12l1.5 1.5L7 11M3 18l1.5 1.5L7 17"
+                  />
+                </svg>
+              </div>
+              <div class="feature-title">Checklists</div>
+              <div class="feature-desc">
+                Armá listas con los pasos para preparar tu stream y tildalos a
+                medida que avanzás. Empiezan sin marcar cada vez que abrís la
+                app.
+              </div>
+            </div>
           </div>
         </div>
       </section>
@@ -325,9 +428,7 @@
         <div class="wrap">
           <div class="section-head">
             <div class="section-eyebrow">Cómo funciona</div>
-            <div class="section-title">
-              De la app a tu stream en cinco pasos
-            </div>
+            <div class="section-title">De la app a tu stream en seis pasos</div>
           </div>
 
           <div class="steps">
@@ -380,6 +481,18 @@
                 <div class="step-desc">
                   Combinaciones de plantilla + campos que podés volver a aplicar
                   con un clic, ideales para segmentos recurrentes.
+                </div>
+              </div>
+            </div>
+            <div class="step">
+              <div class="step-num">06</div>
+              <div>
+                <div class="step-title">
+                  Controlalo desde el celular (opcional)
+                </div>
+                <div class="step-desc">
+                  Activá el control remoto en Ajustes, escaneá el código QR y
+                  manejá tus overlays desde el celular mientras estás en cámara.
                 </div>
               </div>
             </div>
@@ -540,6 +653,12 @@
                   >carpeta <code>examples</code> del repositorio</a
                 >
                 y elegí esa carpeta en Ajustes, o creá tus propias plantillas.
+              </p>
+              <p>
+                La primera vez que abras la app, el sistema puede pedirte
+                permiso en el firewall. Permitilo en redes privadas para usar el
+                control remoto y la subida de archivos desde otros dispositivos.
+                OBS en la misma computadora funciona igual.
               </p>
               <p>
                 Si todavía no hay una versión para tu sistema en
