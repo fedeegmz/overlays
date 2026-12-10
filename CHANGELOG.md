@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Remote control permissions per overlay: `overlay.json` accepts a top-level `"remote": true` to make an overlay available on the phone (listed, show, hide, presets), and a per-field `"remote": true` to make that field editable there. Both default to `false` and apply to every paired device alike. Fields that are not remote never reach the phone (neither their definition nor their value, also in presets and group presets), and file fields stay read-only even when marked. Presets are applied whole, since they are authored on the desktop. Group presets are listed and can be started remotely only when all their overlays are remote. Remote actions on an overlay that is not remote, or on a group that includes one, get `403` with the new `remote.template_forbidden` error and change nothing. Edits to `overlay.json` apply to the next remote request; connected phones see them on the next state change or when they reconnect. The overlay detail marks remote overlays and their remote fields with a "Remote" badge, and Settings > Remote control explains the flags. The backend logs fields marked remote that have no effect (in an overlay that is not remote, or of `file` type).
+
+### Changed
+
+- **Breaking:** overlays are no longer available on the remote control by default. After updating, the phone shows no overlays until you add `"remote": true` to the overlays (and fields) you want to control remotely, and its empty state says so. The bundled examples are marked: `lower-third-basico`, `titulo-centrado` and `barra-progreso` with their content fields (colors stay desktop-only), while `marco-camara` stays desktop-only. Older versions ignore the new keys, so edited templates keep working if you downgrade.
+
 ## [0.8.0] - 2026-11-01
 
 ### Added

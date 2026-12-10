@@ -10,7 +10,7 @@ The server listens on every interface (`src-tauri/src/infrastructure/http/mod.rs
 
 - `/overlay/*`, `/ws` and `/api/*` are loopback-only (`http/guard.rs`). A non-loopback peer gets `403` even with a valid remote token.
 - `/upload*` is reachable from the LAN (subject to its own toggle).
-- `/remote/api/*` is reachable from the LAN only while remote access is enabled, and non-loopback peers also need a token (`http/remote_auth.rs`). While disabled, every `/remote*` request gets `403`, loopback included. Pair with a 6-digit PIN at `POST /remote/api/pair`; each pairing mints its own token, stored only as a SHA-256 hash in `config.json`.
+- `/remote/api/*` only exposes overlays and fields marked `remote` in `overlay.json` (see the overlay template contract). It is reachable from the LAN only while remote access is enabled, and non-loopback peers also need a token (`http/remote_auth.rs`). While disabled, every `/remote*` request gets `403`, loopback included. Pair with a 6-digit PIN at `POST /remote/api/pair`; each pairing mints its own token, stored only as a SHA-256 hash in `config.json`.
 - The phone page (`/remote/`) and its files (`/remote/assets/*`) need only the toggle, not a token (`http/static_assets.rs`). They are read through the `StaticAssets` port, backed in the app by Tauri's `asset_resolver` (`infrastructure/tauri_assets.rs`), so they exist only in a built app (`pnpm tauri build`). In `pnpm tauri dev` Vite serves the phone page on `:1420`; `http/dev_cors.rs` (debug builds only) lets that origin call `/remote/api`.
 
 ## Key commands
@@ -67,6 +67,8 @@ Each overlay is a directory with `overlay.json`, `index.html`, `style.css`, `scr
 - Use transparent `body` background (OBS requirement)
 
 WS payload shape: `{ instance_id, template, action: "show"|"update"|"hide", fields }`
+
+Remote permissions live in `overlay.json`, global for every paired device, both `false` by default: top-level `"remote": true` makes the overlay available on the phone (listed, show, hide, presets); a field's `"remote": true` makes it editable there (only if the overlay is remote; never for `file`). Every `/remote/api` response and WS message is the remote view (`Manifest::remote_view`, `InstancesSnapshot::remote_view`), so non-remote overlays and fields never reach the phone; `InstanceService` rejects remote actions on non-remote overlays (and group starts with any) with `remote.template_forbidden` (403). The desktop and `/api/*` see the full catalog.
 
 ## Gotchas
 
