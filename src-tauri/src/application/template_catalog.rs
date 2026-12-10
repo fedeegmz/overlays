@@ -93,7 +93,9 @@ mod tests {
                         max: None,
                         step: None,
                         accept: None,
+                        remote: false,
                     }],
+                    remote: false,
                 }],
             })
         }

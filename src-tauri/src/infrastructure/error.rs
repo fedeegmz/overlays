@@ -54,6 +54,7 @@ impl CommandError {
     pub const REMOTE_DISABLED: &str = "remote.disabled";
     pub const REMOTE_UNAUTHORIZED: &str = "remote.unauthorized";
     pub const REMOTE_PAIRING_RATE_LIMITED: &str = "remote.pairing_rate_limited";
+    pub const REMOTE_TEMPLATE_FORBIDDEN: &str = "remote.template_forbidden";
 
     pub fn new(code: &str) -> Self {
         Self {
@@ -160,6 +161,9 @@ impl From<DomainError> for CommandError {
             DomainError::RemoteDisabled => Self::new(Self::REMOTE_DISABLED),
             DomainError::RemoteUnauthorized => Self::new(Self::REMOTE_UNAUTHORIZED),
             DomainError::RemotePairingRateLimited => Self::new(Self::REMOTE_PAIRING_RATE_LIMITED),
+            DomainError::RemoteTemplateForbidden { template } => {
+                Self::new(Self::REMOTE_TEMPLATE_FORBIDDEN).param("template", template)
+            }
         }
     }
 }
@@ -332,6 +336,12 @@ mod tests {
         assert_eq!(
             code(DomainError::RemotePairingRateLimited),
             serde_json::json!({ "code": "remote.pairing_rate_limited" })
+        );
+        assert_eq!(
+            code(DomainError::RemoteTemplateForbidden {
+                template: "t".into()
+            }),
+            serde_json::json!({ "code": "remote.template_forbidden", "params": { "template": "t" } })
         );
     }
 

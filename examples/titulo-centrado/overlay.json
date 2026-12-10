@@ -1,11 +1,13 @@
 {
   "name": "Título centrado (intro de segmento)",
+  "remote": true,
   "fields": [
     {
       "key": "texto",
       "label": "Texto principal",
       "type": "text",
-      "default": "Texto de ejemplo"
+      "default": "Texto de ejemplo",
+      "remote": true
     },
     {
       "key": "color_texto",

@@ -53,6 +53,16 @@ fn payload(
     }
 }
 
+/// A remote source may only act on templates marked remote.
+fn check_remote(template: &TemplateInfo, source: &EventSource) -> DomainResult<()> {
+    if source.kind == SourceKind::Remote && !template.remote {
+        return Err(DomainError::RemoteTemplateForbidden {
+            template: template.id.clone(),
+        });
+    }
+    Ok(())
+}
+
 fn normalize(value: Option<String>) -> Option<String> {
     value
         .map(|v| v.trim().to_string())
@@ -229,8 +239,8 @@ impl InstanceService {
     }
 
     /// `show` after merging `patch` over the stored fields, in one revision.
-    /// A remote source may only touch fields the template declares and that
-    /// are not of type `file`; other keys are dropped.
+    /// A remote source needs a remote template and may only touch its
+    /// remote-editable fields; other keys are dropped.
     pub fn show_with(
         &self,
         id: &str,
@@ -250,13 +260,28 @@ impl InstanceService {
         self.send_fields(id, OverlayAction::Update, patch, source)
     }
 
+    /// The desktop can always hide, even with an unreadable catalog; a
+    /// remote source needs the instance's template to be remote.
     pub fn hide(&self, id: &str, source: EventSource) -> DomainResult<InstancesSnapshot> {
-        let manifest = self.manifest_lossy();
+        let remote = source.kind == SourceKind::Remote;
+        let manifest = if remote {
+            self.lookup.manifest()?
+        } else {
+            self.manifest_lossy()
+        };
         let mut state = self.lock();
         let instance = state
             .registry
             .get_mut(id)
             .ok_or_else(|| DomainError::InstanceNotFound { id: id.to_string() })?;
+        if remote {
+            let template = find_template(&manifest, &instance.template_id).ok_or_else(|| {
+                DomainError::TemplateNotFound {
+                    template: instance.template_id.clone(),
+                }
+            })?;
+            check_remote(template, &source)?;
+        }
         instance.visible = false;
         let message = payload(instance, OverlayAction::Hide, HashMap::new());
         Ok(self.commit(&mut state, &manifest, &[message], source))
@@ -282,14 +307,13 @@ impl InstanceService {
                 template: instance.template_id.clone(),
             }
         })?;
+        check_remote(template, &source)?;
         let remote = source.kind == SourceKind::Remote;
-        instance.fields.extend(patch.into_iter().filter(|(key, _)| {
-            !remote
-                || template
-                    .fields
-                    .iter()
-                    .any(|f| f.key == *key && f.field_type != "file")
-        }));
+        instance.fields.extend(
+            patch
+                .into_iter()
+                .filter(|(key, _)| !remote || template.remote_editable_keys().any(|k| k == key)),
+        );
         let message = payload(instance, action, fields_for(instance, template));
         if action == OverlayAction::Show {
             instance.visible = true;
@@ -314,11 +338,12 @@ impl InstanceService {
             .registry
             .get_mut(id)
             .ok_or_else(|| DomainError::InstanceNotFound { id: id.to_string() })?;
-        if find_template(&manifest, &instance.template_id).is_none() {
-            return Err(DomainError::TemplateNotFound {
+        let template = find_template(&manifest, &instance.template_id).ok_or_else(|| {
+            DomainError::TemplateNotFound {
                 template: instance.template_id.clone(),
-            });
-        }
+            }
+        })?;
+        check_remote(template, &source)?;
         let preset = presets
             .iter()
             .find(|p| p.name == name && p.template == instance.template_id)
@@ -342,7 +367,9 @@ impl InstanceService {
     /// Everything is resolved against one catalog read under one lock and
     /// ends in a single revision bump and snapshot. An entry whose template
     /// is not in the catalog is reported and skipped; if no entry started,
-    /// nothing is bumped or emitted.
+    /// nothing is bumped or emitted. A remote source is refused the whole
+    /// group, before any change, when an entry's template is missing or not
+    /// remote.
     pub fn start_group(
         &self,
         name: &str,
@@ -357,6 +384,17 @@ impl InstanceService {
                 name: name.to_string(),
             })?;
         let manifest = self.lookup.manifest()?;
+        if source.kind == SourceKind::Remote {
+            if let Some(entry) = group
+                .entries
+                .iter()
+                .find(|e| !manifest.is_remote(&e.template))
+            {
+                return Err(DomainError::RemoteTemplateForbidden {
+                    template: entry.template.clone(),
+                });
+            }
+        }
         let mut state = self.lock();
         let mut results = Vec::with_capacity(group.entries.len());
         let mut payloads = Vec::new();
@@ -535,9 +573,12 @@ mod tests {
             max: None,
             step: None,
             accept: None,
+            remote: true,
         }
     }
 
+    /// Remote with every field remote, so remote sources are allowed by
+    /// default; permission tests opt out explicitly.
     fn template(id: &str, name: &str, fields: Vec<OverlayField>) -> TemplateInfo {
         TemplateInfo {
             id: id.into(),
@@ -545,7 +586,175 @@ mod tests {
             path: format!("{id}/index.html"),
             folder: String::new(),
             fields,
+            remote: true,
         }
+    }
+
+    /// Adds `locked` (not remote) and `mixed` (remote, only `text` remote).
+    fn add_permission_templates(f: &Fixture) {
+        let mut locked = template("locked", "Locked", vec![field("text", "text", None, None)]);
+        locked.remote = false;
+        let mut color = field("color", "color", Some("#000"), None);
+        color.remote = false;
+        let mixed = template(
+            "mixed",
+            "Mixed",
+            vec![field("text", "text", None, None), color],
+        );
+        let mut manifest = f.lookup.manifest.lock().unwrap();
+        manifest.templates.push(locked);
+        manifest.templates.push(mixed);
+    }
+
+    fn assert_forbidden<T: std::fmt::Debug>(result: DomainResult<T>, template: &str) {
+        match result {
+            Err(DomainError::RemoteTemplateForbidden { template: t }) => assert_eq!(t, template),
+            other => panic!("expected RemoteTemplateForbidden, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn remote_actions_on_non_remote_template_are_forbidden_and_change_nothing() {
+        let f = fixture();
+        add_permission_templates(&f);
+        let id = create(&f, "locked");
+        f.presets
+            .save("P".into(), "locked".into(), patch(&[("text", "p")]))
+            .unwrap();
+        clear_outputs(&f);
+        let before = f.svc.list(desktop());
+        let phone = || EventSource::remote("ph");
+
+        assert_forbidden(
+            f.svc.show_with(&id, patch(&[("text", "x")]), phone()),
+            "locked",
+        );
+        assert_forbidden(
+            f.svc.update_with(&id, patch(&[("text", "x")]), phone()),
+            "locked",
+        );
+        assert_forbidden(f.svc.hide(&id, phone()), "locked");
+        assert_forbidden(f.svc.apply_preset(&id, "P", phone()), "locked");
+
+        assert_eq!(f.svc.list(desktop()).instances, before.instances);
+        assert_eq!(f.svc.list(desktop()).revision, before.revision);
+        assert!(f.bus.0.lock().unwrap().is_empty());
+        assert!(f.events.0.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn desktop_actions_on_non_remote_template_still_work() {
+        let f = fixture();
+        add_permission_templates(&f);
+        let id = create(&f, "locked");
+        f.svc
+            .show_with(&id, patch(&[("text", "x")]), desktop())
+            .unwrap();
+        let snap = f.svc.hide(&id, desktop()).unwrap();
+        assert_eq!(snap.instances[0].fields["text"], "x");
+        assert!(!snap.instances[0].visible);
+    }
+
+    #[test]
+    fn remote_patch_keeps_only_remote_fields() {
+        let f = fixture();
+        add_permission_templates(&f);
+        let id = create(&f, "mixed");
+
+        let snap = f
+            .svc
+            .update_with(
+                &id,
+                patch(&[("text", "ok"), ("color", "#fff")]),
+                EventSource::remote("ph"),
+            )
+            .unwrap();
+
+        assert_eq!(snap.instances[0].fields["text"], "ok");
+        assert_eq!(snap.instances[0].fields["color"], "#000");
+        let published = f.bus.0.lock().unwrap();
+        assert_eq!(published[0].fields["color"], "#000");
+    }
+
+    #[test]
+    fn remote_template_without_remote_fields_can_show_and_hide() {
+        let f = fixture();
+        let mut color = field("color", "color", Some("#000"), None);
+        color.remote = false;
+        f.lookup
+            .manifest
+            .lock()
+            .unwrap()
+            .templates
+            .push(template("frame", "Frame", vec![color]));
+        let id = create(&f, "frame");
+
+        let snap = f
+            .svc
+            .show_with(&id, patch(&[("color", "#fff")]), EventSource::remote("ph"))
+            .unwrap();
+        assert!(snap.instances[0].visible);
+        assert_eq!(snap.instances[0].fields["color"], "#000");
+        let snap = f.svc.hide(&id, EventSource::remote("ph")).unwrap();
+        assert!(!snap.instances[0].visible);
+    }
+
+    #[test]
+    fn remote_preset_on_remote_template_applies_whole_preset() {
+        let f = fixture();
+        add_permission_templates(&f);
+        let id = create(&f, "mixed");
+        f.presets
+            .save(
+                "P".into(),
+                "mixed".into(),
+                patch(&[("text", "p"), ("color", "#abc")]),
+            )
+            .unwrap();
+
+        let snap = f
+            .svc
+            .apply_preset(&id, "P", EventSource::remote("ph"))
+            .unwrap();
+        assert_eq!(snap.instances[0].fields["color"], "#abc");
+    }
+
+    #[test]
+    fn remote_group_with_non_remote_or_missing_template_is_forbidden() {
+        let f = fixture();
+        add_permission_templates(&f);
+        save_group(
+            &f,
+            "Mixed",
+            vec![
+                entry("title", None, None, &[]),
+                entry("locked", None, None, &[]),
+            ],
+        );
+        save_group(
+            &f,
+            "Missing",
+            vec![
+                entry("title", None, None, &[]),
+                entry("gone", None, None, &[]),
+            ],
+        );
+        clear_outputs(&f);
+
+        assert_forbidden(
+            f.svc.start_group("Mixed", EventSource::remote("p")),
+            "locked",
+        );
+        assert_forbidden(
+            f.svc.start_group("Missing", EventSource::remote("p")),
+            "gone",
+        );
+        assert!(f.svc.list(desktop()).instances.is_empty());
+        assert!(f.bus.0.lock().unwrap().is_empty());
+        assert!(f.events.0.lock().unwrap().is_empty());
+
+        let (results, _) = f.svc.start_group("Mixed", desktop()).unwrap();
+        assert!(results.iter().all(|r| r.ok));
     }
 
     fn manifest() -> Manifest {

@@ -1,11 +1,13 @@
 {
   "name": "Barra de progreso",
+  "remote": true,
   "fields": [
     {
       "key": "etiqueta",
       "label": "Etiqueta",
       "type": "text",
-      "default": "Progreso"
+      "default": "Progreso",
+      "remote": true
     },
     {
       "key": "valor",
@@ -13,7 +15,8 @@
       "type": "progress",
       "min": 0,
       "max": 100,
-      "default": "50"
+      "default": "50",
+      "remote": true
     },
     {
       "key": "color_barra",

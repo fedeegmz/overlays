@@ -10,6 +10,25 @@ struct OverlayMeta {
     id: Option<String>,
     name: String,
     fields: Vec<OverlayField>,
+    #[serde(default)]
+    remote: bool,
+}
+
+/// Logs remote flags that have no effect; the flags themselves are kept.
+fn warn_ineffective_remote(template_remote: bool, fields: &[OverlayField], meta_path: &Path) {
+    for field in fields.iter().filter(|f| f.remote) {
+        if !template_remote {
+            eprintln!(
+                "[overlays] field {:?} in {:?} is marked remote but the overlay is not; it stays off the remote control",
+                field.key, meta_path
+            );
+        } else if field.field_type == "file" {
+            eprintln!(
+                "[overlays] file field {:?} in {:?} is marked remote; file fields are read-only on the remote control",
+                field.key, meta_path
+            );
+        }
+    }
 }
 
 fn validate_field(field: &OverlayField, meta_path: &Path) -> bool {
@@ -189,12 +208,13 @@ fn load_template(dir: &Path, rel: &str, child_rel: &str, name: &str) -> Option<T
     };
 
     let id = meta.id.unwrap_or_else(|| name.to_string());
-    let fields = meta
+    let fields: Vec<OverlayField> = meta
         .fields
         .into_iter()
         .filter(|field| validate_field(field, &meta_path))
         .map(normalize_file_field)
         .collect();
+    warn_ineffective_remote(meta.remote, &fields, &meta_path);
 
     Some(TemplateInfo {
         id,
@@ -202,6 +222,7 @@ fn load_template(dir: &Path, rel: &str, child_rel: &str, name: &str) -> Option<T
         path: format!("{child_rel}/index.html"),
         folder: rel.to_string(),
         fields,
+        remote: meta.remote,
     })
 }
 
@@ -316,6 +337,43 @@ mod tests {
             format!(r#"{{ {id_json} "name": "T {rel}", "fields": [] }}"#),
         )
         .unwrap();
+    }
+
+    #[test]
+    fn remote_flags_default_to_false() {
+        let dir = temp_dir("overlays-remote-default-test");
+        write_template(
+            &dir,
+            "plain",
+            r#"[{ "key": "a", "label": "A", "type": "text" }]"#,
+        );
+        let manifest = FsTemplateSource.discover(&dir).unwrap();
+        let t = &manifest.templates[0];
+        assert!(!t.remote);
+        assert!(!t.fields[0].remote);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn remote_flags_are_parsed() {
+        let dir = temp_dir("overlays-remote-flags-test");
+        let tpl = dir.join("remote-tpl");
+        std::fs::create_dir_all(&tpl).unwrap();
+        std::fs::write(tpl.join("index.html"), "<html></html>").unwrap();
+        std::fs::write(
+            tpl.join("overlay.json"),
+            r#"{ "name": "R", "remote": true, "fields": [
+                { "key": "a", "label": "A", "type": "text", "remote": true },
+                { "key": "b", "label": "B", "type": "color" }
+            ] }"#,
+        )
+        .unwrap();
+        let manifest = FsTemplateSource.discover(&dir).unwrap();
+        let t = &manifest.templates[0];
+        assert!(t.remote);
+        assert!(t.fields[0].remote);
+        assert!(!t.fields[1].remote);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
