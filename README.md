@@ -140,12 +140,14 @@ El **nombre de la carpeta es el identificador de la plantilla** (`TEMPLATE_ID`).
 ```json
 {
   "name": "Mi plantilla",
+  "remote": true,
   "fields": [
     {
       "key": "titulo",
       "label": "Título",
       "type": "text",
-      "default": "Texto de ejemplo"
+      "default": "Texto de ejemplo",
+      "remote": true
     },
     {
       "key": "color_fondo",
@@ -182,6 +184,15 @@ Tipos de campo soportados:
 | `file`     | Selector de archivo   | Abre el explorador limitado a la carpeta de overlays; `accept` (extensiónes sin punto, opcional) filtra los tipos. Guarda la ruta **relativa** a la carpeta de la plantilla. |
 
 > Los campos inválidos se descartan al descubrir la plantilla (no rompen la app): un `progress` sin `min`/`max` o con rango invertido, un `boolean` con `default` distinto de `"true"`/`"false"`, o un `file` con `accept` vacío o con extensiones no alfanuméricas. El backend registra en consola qué campo descartó y por qué.
+
+#### Control remoto
+
+Las claves `remote` deciden qué se puede controlar desde un móvil emparejado. Valen para todos los dispositivos por igual y, si no se indican, son `false`:
+
+- `"remote": true` en la raíz: la overlay aparece en el móvil, que puede mostrarla, ocultarla y aplicarle presets.
+- `"remote": true` en un campo: ese campo se puede editar desde el móvil. Solo cuenta si la overlay también es remota, y nunca para campos `file`.
+
+Los campos que no son remotos no llegan al móvil, ni su definición ni su valor. Los presets se aplican completos, y un grupo solo se puede iniciar desde el móvil si todas sus overlays son remotas. El servidor rechaza con `403` cualquier acción sobre una overlay que no sea remota. En el detalle de cada overlay, el escritorio marca con "Remoto" la overlay y los campos habilitados.
 
 ### `script.js`
 

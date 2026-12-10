@@ -67,6 +67,40 @@ pub struct InstancesSnapshot {
     pub instances: Vec<InstanceDto>,
 }
 
+impl InstancesSnapshot {
+    /// The snapshot as the remote control sees it: only instances of remote
+    /// templates, each with only the values of its remote-editable fields.
+    /// An instance whose template left the catalog is dropped (fails closed).
+    /// `revision` and `source` are kept so clients can order snapshots.
+    pub fn remote_view(&self, manifest: &Manifest) -> InstancesSnapshot {
+        let instances = self
+            .instances
+            .iter()
+            .filter_map(|instance| {
+                let template = manifest.find(&instance.template_id)?;
+                if !template.remote {
+                    return None;
+                }
+                let allowed: Vec<&str> = template.remote_editable_keys().collect();
+                Some(InstanceDto {
+                    fields: instance
+                        .fields
+                        .iter()
+                        .filter(|(key, _)| allowed.contains(&key.as_str()))
+                        .map(|(k, v)| (k.clone(), v.clone()))
+                        .collect(),
+                    ..instance.clone()
+                })
+            })
+            .collect();
+        InstancesSnapshot {
+            revision: self.revision,
+            source: self.source.clone(),
+            instances,
+        }
+    }
+}
+
 /// Why a group entry could not be started. There is no send failure:
 /// publishing to the overlays cannot fail in process.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -275,6 +309,7 @@ mod tests {
             max: None,
             step: None,
             accept: None,
+            remote: false,
         }
     }
 
@@ -285,7 +320,62 @@ mod tests {
             path: "t/index.html".into(),
             folder: String::new(),
             fields,
+            remote: false,
         }
+    }
+
+    fn dto(id: &str, template_id: &str, fields: &[(&str, &str)]) -> InstanceDto {
+        InstanceDto {
+            id: id.into(),
+            template_id: template_id.into(),
+            number: 1,
+            custom_name: None,
+            display_name: id.into(),
+            fields: fields
+                .iter()
+                .map(|(k, v)| (k.to_string(), v.to_string()))
+                .collect(),
+            visible: true,
+        }
+    }
+
+    #[test]
+    fn snapshot_remote_view_filters_instances_and_values() {
+        let mut title = field("title", "text", None, None);
+        title.remote = true;
+        let mut file = field("logo", "file", None, None);
+        file.remote = true;
+        let color = field("color", "color", None, None);
+        let mut remote_tpl = template(vec![title, file, color]);
+        remote_tpl.remote = true;
+        let mut hidden_tpl = template(vec![]);
+        hidden_tpl.id = "hidden".into();
+        let manifest = Manifest {
+            templates: vec![remote_tpl, hidden_tpl],
+            folders: vec![],
+        };
+        let snapshot = InstancesSnapshot {
+            revision: 7,
+            source: EventSource::desktop("d"),
+            instances: vec![
+                dto(
+                    "a",
+                    "t",
+                    &[("title", "T"), ("logo", "x.png"), ("color", "#f00")],
+                ),
+                dto("b", "hidden", &[("title", "T")]),
+                dto("c", "gone", &[]),
+            ],
+        };
+        let view = snapshot.remote_view(&manifest);
+        assert_eq!(view.revision, 7);
+        assert_eq!(view.source, EventSource::desktop("d"));
+        assert_eq!(view.instances.len(), 1);
+        assert_eq!(view.instances[0].id, "a");
+        assert_eq!(
+            view.instances[0].fields,
+            HashMap::from([("title".to_string(), "T".to_string())])
+        );
     }
 
     fn instance(id: &str, template_id: &str, number: u32) -> Instance {

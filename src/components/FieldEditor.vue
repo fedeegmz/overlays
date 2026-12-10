@@ -8,6 +8,8 @@ defineProps<{
   fields: TemplateField[];
   values: Record<string, string>;
   disabled?: boolean;
+  /** When set, fields editable from the remote control show this badge. */
+  remoteBadge?: { label: string; title: string };
 }>();
 
 const emit = defineEmits<(e: "update", key: string, value: string) => void>();
@@ -27,7 +29,13 @@ defineSlots<{
 <template>
   <div v-for="field in fields" :key="field.key" class="field">
     <label class="field-label" :for="`field-${field.key}`"
-      >{{ field.label }}</label
+      >{{ field.label }}
+      <span
+        v-if="remoteBadge && field.remote && field.type !== 'file'"
+        class="remote-badge"
+        :title="remoteBadge.title"
+        >{{ remoteBadge.label }}</span
+      ></label
     >
     <ColorField
       v-if="field.type === 'color'"
@@ -78,6 +86,17 @@ defineSlots<{
 </template>
 
 <style scoped>
+.remote-badge {
+  margin-left: 6px;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--accent);
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-soft-border);
+  border-radius: 4px;
+  padding: 0 5px;
+  vertical-align: 1px;
+}
 .field-readonly {
   display: block;
   font-size: 13px;

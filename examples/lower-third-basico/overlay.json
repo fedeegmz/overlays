@@ -1,23 +1,27 @@
 {
   "name": "Zócalo básico",
+  "remote": true,
   "fields": [
     {
       "key": "titulo",
       "label": "Título",
       "type": "text",
-      "default": "Título de ejemplo"
+      "default": "Título de ejemplo",
+      "remote": true
     },
     {
       "key": "subtitulo",
       "label": "Subtítulo",
       "type": "text",
-      "default": "Subtítulo de ejemplo"
+      "default": "Subtítulo de ejemplo",
+      "remote": true
     },
     {
       "key": "mostrar_subtitulo",
       "label": "Mostrar subtítulo",
       "type": "boolean",
-      "default": "true"
+      "default": "true",
+      "remote": true
     },
     {
       "key": "color_titulo",

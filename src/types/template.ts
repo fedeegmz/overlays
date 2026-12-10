@@ -7,6 +7,8 @@ export interface TemplateField {
   max?: number;
   step?: number;
   accept?: string[];
+  /** Editable from the remote control (only if the template is remote too). */
+  remote?: boolean;
 }
 
 export interface TemplateInfo {
@@ -15,6 +17,8 @@ export interface TemplateInfo {
   path: string;
   folder: string;
   fields: TemplateField[];
+  /** Available on the remote control. */
+  remote?: boolean;
 }
 
 export interface Manifest {

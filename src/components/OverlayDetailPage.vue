@@ -74,6 +74,12 @@ async function handleCopyUrl() {
         <div class="page-title">
           {{ activeTemplate.name }}
           <span class="page-id">{{ instanceLabel }}</span>
+          <span
+            v-if="activeTemplate.remote"
+            class="remote-badge"
+            :title="t('overlayDetail.remote.overlayHint')"
+            >{{ t("overlayDetail.remote.overlay") }}</span
+          >
         </div>
         <p v-if="copyError" class="copy-error">
           {{ t("overlayDetail.copyFailed") }}
@@ -185,6 +191,17 @@ async function handleCopyUrl() {
   font-weight: 500;
   color: var(--text-faint);
   background: var(--surface-sunken);
+  padding: 2px 7px;
+  border-radius: 4px;
+  flex-shrink: 0;
+}
+
+.remote-badge {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--accent);
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-soft-border);
   padding: 2px 7px;
   border-radius: 4px;
   flex-shrink: 0;

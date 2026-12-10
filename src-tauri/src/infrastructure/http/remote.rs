@@ -1,6 +1,10 @@
 //! The `/remote/api` surface: REST control of existing instances plus a
 //! one-way state WebSocket. Mutations are REST only; the WebSocket never acts
 //! on what clients send. Access control lives in `remote_auth`.
+//!
+//! Everything sent to a client goes through the remote view of the catalog
+//! (`Manifest::remote_view`, `InstancesSnapshot::remote_view`): only overlays
+//! marked `remote` in their `overlay.json`, and only their remote fields.
 
 use std::collections::HashMap;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
@@ -20,6 +24,7 @@ use super::remote_auth::{revoked_close, secure};
 use super::state::HttpState;
 use crate::domain::error::{DomainError, DomainResult};
 use crate::domain::instance::{EventSource, InstancesSnapshot};
+use crate::domain::template::Manifest;
 use crate::infrastructure::error::CommandError;
 use crate::infrastructure::tauri::commands::StartGroupResult;
 
@@ -93,6 +98,7 @@ fn status_for(error: &DomainError) -> StatusCode {
         DomainError::RemoteDisabled => StatusCode::FORBIDDEN,
         DomainError::RemoteUnauthorized => StatusCode::UNAUTHORIZED,
         DomainError::RemotePairingRateLimited => StatusCode::TOO_MANY_REQUESTS,
+        DomainError::RemoteTemplateForbidden { .. } => StatusCode::FORBIDDEN,
         _ => StatusCode::INTERNAL_SERVER_ERROR,
     }
 }
@@ -102,6 +108,20 @@ fn respond<T: Serialize>(result: DomainResult<T>) -> Response {
         Ok(value) => Json(value).into_response(),
         Err(e) => (status_for(&e), Json(CommandError::from(e))).into_response(),
     }
+}
+
+/// The catalog the remote view is computed from. An unreadable catalog
+/// yields an empty view, so nothing is exposed (fails closed).
+fn catalog(state: &HttpState) -> Manifest {
+    state.catalog.manifest().unwrap_or(Manifest {
+        templates: Vec::new(),
+        folders: Vec::new(),
+    })
+}
+
+/// Like `respond`, for results carrying a snapshot: only its remote view leaves.
+fn respond_snapshot(state: &HttpState, result: DomainResult<InstancesSnapshot>) -> Response {
+    respond(result.map(|snapshot| snapshot.remote_view(&catalog(state))))
 }
 
 /// Who is acting: the `X-Client-Id` of the tab, so it can tell its own echo.
@@ -134,26 +154,53 @@ async fn pair(
 }
 
 async fn get_state(State(state): State<Arc<HttpState>>, headers: HeaderMap) -> Response {
-    Json(state.instances.list(source(&headers))).into_response()
+    respond_snapshot(&state, Ok(state.instances.list(source(&headers))))
 }
 
 async fn get_templates(State(state): State<Arc<HttpState>>) -> Response {
-    respond(state.catalog.manifest())
+    respond(state.catalog.manifest().map(|m| m.remote_view()))
 }
 
 async fn get_presets(
     State(state): State<Arc<HttpState>>,
     Query(query): Query<PresetQuery>,
 ) -> Response {
+    let manifest = catalog(&state);
     let mut presets = state.presets.list();
     if let Some(template) = query.template {
         presets.retain(|p| p.template == template);
     }
+    // Presets of remote overlays only, carrying only remote field values.
+    let presets: Vec<_> = presets
+        .into_iter()
+        .filter_map(|mut preset| {
+            let template = manifest.find(&preset.template).filter(|t| t.remote)?;
+            let keys: Vec<&str> = template.remote_editable_keys().collect();
+            preset.fields.retain(|key, _| keys.contains(&key.as_str()));
+            Some(preset)
+        })
+        .collect();
     Json(presets).into_response()
 }
 
+/// Groups whose overlays are all remote, with only remote field values.
 async fn get_groups(State(state): State<Arc<HttpState>>) -> Response {
-    respond(state.group_presets.list())
+    let manifest = catalog(&state);
+    respond(state.group_presets.list().map(|groups| {
+        groups
+            .into_iter()
+            .filter(|g| g.entries.iter().all(|e| manifest.is_remote(&e.template)))
+            .map(|mut group| {
+                for entry in &mut group.entries {
+                    if let Some(template) = manifest.find(&entry.template) {
+                        let keys: Vec<&str> = template.remote_editable_keys().collect();
+                        entry.fields.retain(|key, _| keys.contains(&key.as_str()));
+                    }
+                }
+                group
+            })
+            .collect::<Vec<_>>()
+    }))
 }
 
 async fn show(
@@ -163,7 +210,8 @@ async fn show(
     body: Option<Json<FieldsBody>>,
 ) -> Response {
     let fields = body.map(|Json(b)| b.fields).unwrap_or_default();
-    respond(state.instances.show_with(&id, fields, source(&headers)))
+    let result = state.instances.show_with(&id, fields, source(&headers));
+    respond_snapshot(&state, result)
 }
 
 async fn update(
@@ -173,7 +221,8 @@ async fn update(
     body: Option<Json<FieldsBody>>,
 ) -> Response {
     let fields = body.map(|Json(b)| b.fields).unwrap_or_default();
-    respond(state.instances.update_with(&id, fields, source(&headers)))
+    let result = state.instances.update_with(&id, fields, source(&headers));
+    respond_snapshot(&state, result)
 }
 
 async fn hide(
@@ -181,7 +230,8 @@ async fn hide(
     Path(id): Path<String>,
     headers: HeaderMap,
 ) -> Response {
-    respond(state.instances.hide(&id, source(&headers)))
+    let result = state.instances.hide(&id, source(&headers));
+    respond_snapshot(&state, result)
 }
 
 async fn apply_preset(
@@ -190,11 +240,10 @@ async fn apply_preset(
     headers: HeaderMap,
     Json(body): Json<PresetBody>,
 ) -> Response {
-    respond(
-        state
-            .instances
-            .apply_preset(&id, &body.name, source(&headers)),
-    )
+    let result = state
+        .instances
+        .apply_preset(&id, &body.name, source(&headers));
+    respond_snapshot(&state, result)
 }
 
 /// The `{name}` segment arrives percent-decoded, so names with spaces or `/` work.
@@ -203,11 +252,15 @@ async fn start_group(
     Path(name): Path<String>,
     headers: HeaderMap,
 ) -> Response {
+    let manifest = catalog(&state);
     respond(
         state
             .instances
             .start_group(&name, source(&headers))
-            .map(|(results, snapshot)| StartGroupResult { results, snapshot }),
+            .map(|(results, snapshot)| StartGroupResult {
+                results,
+                snapshot: snapshot.remote_view(&manifest),
+            }),
     )
 }
 
@@ -219,10 +272,16 @@ struct StateMessage<'a> {
     snapshot: &'a InstancesSnapshot,
 }
 
-async fn send_state(socket: &mut WebSocket, snapshot: &InstancesSnapshot) -> bool {
+/// Sends the remote view of `snapshot`, against the catalog as it is now.
+async fn send_state(
+    socket: &mut WebSocket,
+    state: &HttpState,
+    snapshot: &InstancesSnapshot,
+) -> bool {
+    let view = snapshot.remote_view(&catalog(state));
     let message = StateMessage {
         kind: "state",
-        snapshot,
+        snapshot: &view,
     };
     match serde_json::to_string(&message) {
         Ok(json) => socket.send(Message::Text(json.into())).await.is_ok(),
@@ -244,7 +303,7 @@ async fn session(mut socket: WebSocket, state: Arc<HttpState>) {
     let mut events = state.events.subscribe();
     let initial = state.instances.list(EventSource::desktop("server"));
     let mut last_sent = initial.revision;
-    if !send_state(&mut socket, &initial).await {
+    if !send_state(&mut socket, &state, &initial).await {
         return;
     }
 
@@ -269,7 +328,7 @@ async fn session(mut socket: WebSocket, state: Arc<HttpState>) {
                     continue;
                 }
                 last_sent = snapshot.revision;
-                if !send_state(&mut socket, &snapshot).await {
+                if !send_state(&mut socket, &state, &snapshot).await {
                     break;
                 }
             }
@@ -522,6 +581,188 @@ mod tests {
         assert_eq!(status, StatusCode::OK);
         assert_eq!(groups[0]["name"], "Show");
         assert_eq!(groups[0]["entries"][0]["template"], TEMPLATE);
+    }
+
+    /// Bundled example that is not marked remote.
+    const LOCKED: &str = "marco-camara";
+
+    fn create_of(state: &Arc<HttpState>, template: &str) -> String {
+        state
+            .instances
+            .create(template, None, None, EventSource::desktop("desk"))
+            .unwrap()
+            .0
+    }
+
+    #[tokio::test]
+    async fn templates_only_list_remote_overlays_and_fields() {
+        let state = remote_state();
+        let token = token(&state);
+
+        let (status, manifest) =
+            send(&state, Some(&token), "GET", "/remote/api/templates", None).await;
+
+        assert_eq!(status, StatusCode::OK);
+        let templates = manifest["templates"].as_array().unwrap();
+        assert!(templates.iter().all(|t| t["id"] != LOCKED));
+        let lower = templates.iter().find(|t| t["id"] == TEMPLATE).unwrap();
+        let keys: Vec<_> = lower["fields"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|f| f["key"].as_str().unwrap())
+            .collect();
+        assert_eq!(keys, ["titulo", "subtitulo", "mostrar_subtitulo"]);
+    }
+
+    #[tokio::test]
+    async fn state_hides_non_remote_instances_and_field_values() {
+        let state = remote_state();
+        let token = token(&state);
+        let id = create_instance(&state);
+        create_of(&state, LOCKED);
+
+        let (_, snap) = send(&state, Some(&token), "GET", "/remote/api/state", None).await;
+
+        let instances = snap["instances"].as_array().unwrap();
+        assert_eq!(instances.len(), 1);
+        assert_eq!(instances[0]["id"], id.as_str());
+        assert_eq!(instances[0]["fields"]["titulo"], "Título de ejemplo");
+        assert!(instances[0]["fields"].get("color_titulo").is_none());
+    }
+
+    #[tokio::test]
+    async fn control_on_non_remote_overlay_is_403_and_changes_nothing() {
+        let state = remote_state();
+        let token = token(&state);
+        let id = create_of(&state, LOCKED);
+        state
+            .presets
+            .save("P".into(), LOCKED.into(), HashMap::new())
+            .unwrap();
+        let before = state.instances.list(EventSource::desktop("t"));
+
+        for (action, body) in [
+            ("show", None),
+            ("update", None),
+            ("hide", None),
+            ("preset", Some(serde_json::json!({ "name": "P" }))),
+        ] {
+            let (status, err) = send(
+                &state,
+                Some(&token),
+                "POST",
+                &format!("/remote/api/instances/{id}/{action}"),
+                body,
+            )
+            .await;
+            assert_eq!(status, StatusCode::FORBIDDEN, "{action}");
+            assert_eq!(err["code"], "remote.template_forbidden", "{action}");
+            assert_eq!(err["params"]["template"], LOCKED, "{action}");
+        }
+        let after = state.instances.list(EventSource::desktop("t"));
+        assert_eq!(after.revision, before.revision);
+    }
+
+    #[tokio::test]
+    async fn update_ignores_fields_that_are_not_remote() {
+        let state = remote_state();
+        let token = token(&state);
+        let id = create_instance(&state);
+
+        let (status, _) = send(
+            &state,
+            Some(&token),
+            "POST",
+            &format!("/remote/api/instances/{id}/update"),
+            Some(serde_json::json!({ "fields": { "titulo": "Ok", "color_titulo": "#000000" } })),
+        )
+        .await;
+
+        assert_eq!(status, StatusCode::OK);
+        let desk = state.instances.list(EventSource::desktop("t"));
+        assert_eq!(desk.instances[0].fields["titulo"], "Ok");
+        assert_eq!(desk.instances[0].fields["color_titulo"], "#ffffff");
+    }
+
+    #[tokio::test]
+    async fn presets_and_groups_are_limited_to_remote_overlays() {
+        let state = remote_state();
+        let token = token(&state);
+        let fields = HashMap::from([
+            ("titulo".to_string(), "A".to_string()),
+            ("color_titulo".to_string(), "#000".to_string()),
+        ]);
+        state
+            .presets
+            .save("Open".into(), TEMPLATE.into(), fields.clone())
+            .unwrap();
+        state
+            .presets
+            .save("Closed".into(), LOCKED.into(), HashMap::new())
+            .unwrap();
+        let mut open_entry = entry(TEMPLATE);
+        open_entry.fields = fields;
+        state
+            .group_presets
+            .save("Open".into(), vec![open_entry])
+            .unwrap();
+        state
+            .group_presets
+            .save("Mixed".into(), vec![entry(TEMPLATE), entry(LOCKED)])
+            .unwrap();
+
+        let (_, presets) = send(&state, Some(&token), "GET", "/remote/api/presets", None).await;
+        let presets = presets.as_array().unwrap();
+        assert_eq!(presets.len(), 1);
+        assert_eq!(presets[0]["name"], "Open");
+        assert_eq!(presets[0]["fields"]["titulo"], "A");
+        assert!(presets[0]["fields"].get("color_titulo").is_none());
+
+        let (_, groups) = send(&state, Some(&token), "GET", "/remote/api/groups", None).await;
+        let groups = groups.as_array().unwrap();
+        assert_eq!(groups.len(), 1);
+        assert_eq!(groups[0]["name"], "Open");
+        assert!(groups[0]["entries"][0]["fields"]
+            .get("color_titulo")
+            .is_none());
+
+        let (status, err) = send(
+            &state,
+            Some(&token),
+            "POST",
+            "/remote/api/groups/Mixed/start",
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+        assert_eq!(err["code"], "remote.template_forbidden");
+        assert!(state
+            .instances
+            .list(EventSource::desktop("t"))
+            .instances
+            .is_empty());
+    }
+
+    #[tokio::test]
+    async fn ws_sends_only_the_remote_view() {
+        let state = remote_state();
+        create_of(&state, LOCKED);
+        let id = create_instance(&state);
+        let mut ws = connect(&state).await;
+
+        let first = next_json(&mut ws).await;
+        assert_eq!(first["revision"], 2);
+        assert_eq!(first["instances"].as_array().unwrap().len(), 1);
+        assert_eq!(first["instances"][0]["id"], id.as_str());
+        assert!(first["instances"][0]["fields"]
+            .get("color_acento")
+            .is_none());
+
+        create_of(&state, LOCKED);
+        let next = next_json(&mut ws).await;
+        assert_eq!(next["revision"], 3);
+        assert_eq!(next["instances"].as_array().unwrap().len(), 1);
     }
 
     #[tokio::test]

@@ -40,6 +40,7 @@ pub enum DomainError {
     RemoteDisabled,
     RemoteUnauthorized,
     RemotePairingRateLimited,
+    RemoteTemplateForbidden { template: String },
 }
 
 impl fmt::Display for DomainError {
@@ -103,6 +104,9 @@ impl fmt::Display for DomainError {
             Self::RemoteDisabled => write!(f, "remote access is disabled"),
             Self::RemoteUnauthorized => write!(f, "remote access is not authorized"),
             Self::RemotePairingRateLimited => write!(f, "too many pairing attempts"),
+            Self::RemoteTemplateForbidden { template } => {
+                write!(f, "template is not available remotely: {template}")
+            }
         }
     }
 }
