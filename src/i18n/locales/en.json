@@ -84,7 +84,13 @@
   "overlayDetail": {
     "copyUrl": "Copy URL",
     "copied": "URL copied",
-    "copyFailed": "Could not copy the URL."
+    "copyFailed": "Could not copy the URL.",
+    "remote": {
+      "overlay": "Remote",
+      "overlayHint": "Available on the remote control",
+      "field": "Remote",
+      "fieldHint": "Editable from the remote control"
+    }
   },
   "colorField": {
     "openPicker": "Open color picker"
@@ -133,7 +139,8 @@
       "unauthorized": "Remote access is not authorized. Pair the device again.",
       "pairing_rate_limited": "Too many pairing attempts. Wait a minute and try again.",
       "unreachable": "Could not reach the desktop app. Check that you are on the same network.",
-      "invalid_pin": "Enter the 6-digit PIN shown on the desktop."
+      "invalid_pin": "Enter the 6-digit PIN shown on the desktop.",
+      "template_forbidden": "The overlay \"{template}\" is not enabled for remote control."
     },
     "file": {
       "asset_outside_overlays_dir": "The file \"{path}\" is outside the overlays directory.",
@@ -217,6 +224,10 @@
         "label": "Allow remote control",
         "description": "Paired devices on your network can show, hide and edit your instances"
       },
+      "permissions": {
+        "label": "Available overlays",
+        "description": "Only overlays with \"remote\": true in their overlay.json appear on the phone, and only their fields with \"remote\": true can be edited."
+      },
       "pairing": {
         "title": "Pair a device",
         "scan": "Scan the QR code with the phone camera, or open the address and enter the PIN",
@@ -255,7 +266,7 @@
       "online": "Connected",
       "offline": "Reconnecting..."
     },
-    "empty": "No instances are open on the desktop",
+    "empty": "No instances of overlays enabled for remote control are open on the desktop",
     "instance": {
       "show": "Show",
       "update": "Update",

@@ -5,11 +5,15 @@ import type { TemplateField } from "../types";
 import FieldEditor from "./FieldEditor.vue";
 
 const fields: TemplateField[] = [
-  { key: "title", label: "Title", type: "text" },
-  { key: "logo", label: "Logo", type: "file" },
+  { key: "title", label: "Title", type: "text", remote: true },
+  { key: "color", label: "Color", type: "text" },
+  { key: "logo", label: "Logo", type: "file", remote: true },
 ];
 
-function render(slots?: Record<string, () => unknown>): Promise<string> {
+function render(
+  slots?: Record<string, () => unknown>,
+  extra: Record<string, unknown> = {},
+): Promise<string> {
   const app = createSSRApp({
     render: () =>
       h(
@@ -17,6 +21,7 @@ function render(slots?: Record<string, () => unknown>): Promise<string> {
         {
           fields,
           values: { title: "Hello", logo: "img/logo.png" },
+          ...extra,
         },
         slots as never,
       ),
@@ -41,5 +46,18 @@ describe("FieldEditor", () => {
     const html = await render({ file: () => h("span", "custom-file-slot") });
     expect(html).toContain("custom-file-slot");
     expect(html).not.toContain("img/logo.png");
+  });
+
+  it("remote_badge_marks_only_remote_editable_fields", async () => {
+    const html = await render(undefined, {
+      remoteBadge: { label: "REMOTE-BADGE", title: "hint" },
+    });
+    expect(html.match(/REMOTE-BADGE/g)).toHaveLength(1);
+    expect(html).toMatch(/Title\s*<span class="remote-badge"/);
+  });
+
+  it("no_remote_badge_without_the_prop", async () => {
+    const html = await render();
+    expect(html).not.toContain("remote-badge");
   });
 });

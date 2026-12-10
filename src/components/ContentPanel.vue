@@ -77,6 +77,14 @@ async function handleApply(preset: { name: string }) {
           :fields="activeTemplate.fields"
           :values="activeInstance.fields"
           :disabled="sending"
+          :remote-badge="
+            activeTemplate.remote
+              ? {
+                  label: t('overlayDetail.remote.field'),
+                  title: t('overlayDetail.remote.fieldHint'),
+                }
+              : undefined
+          "
           @update="updateField"
         >
           <template #file="{ field, value, inputId, disabled, update }">

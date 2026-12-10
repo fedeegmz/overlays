@@ -88,6 +88,17 @@ function onSelectUrl(event: Event) {
       />
     </div>
 
+    <div class="settings-row">
+      <div>
+        <div class="settings-row-label">
+          {{ t("settings.remote.permissions.label") }}
+        </div>
+        <div class="settings-row-desc">
+          {{ t("settings.remote.permissions.description") }}
+        </div>
+      </div>
+    </div>
+
     <template v-if="enabled">
       <div class="settings-row">
         <div>

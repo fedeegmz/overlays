@@ -10,6 +10,7 @@ const URL_VALUE = "http://localhost:4848/overlay/demo?instance=abc123";
 
 const mocks = vi.hoisted(() => ({
   copyText: vi.fn<(text: string) => Promise<void>>(),
+  template: { name: "Lower third", remote: false },
 }));
 
 vi.mock("./PreviewPanel.vue", () => ({ default: { template: "<div />" } }));
@@ -19,7 +20,7 @@ vi.mock("../stores/instances", () => ({
   useInstanceStore: () =>
     reactive({
       activeInstance: ref({ id: "abc123456789" }),
-      activeTemplate: ref({ name: "Lower third" }),
+      activeTemplate: ref(mocks.template),
       overlayUrl: ref(URL_VALUE),
     }),
 }));
@@ -35,6 +36,7 @@ function mountPage() {
 beforeEach(() => {
   vi.useFakeTimers();
   mocks.copyText.mockReset();
+  mocks.template.remote = false;
 });
 
 afterEach(() => {
@@ -85,10 +87,23 @@ describe("OverlayDetailPage copy-only URL", () => {
 });
 
 describe("overlayDetail locale keys", () => {
-  it("keeps the same keys in en and es as before the change", () => {
-    const expected = ["copied", "copyFailed", "copyUrl"];
+  it("has the same keys in en and es", () => {
+    const expected = ["copied", "copyFailed", "copyUrl", "remote"];
 
     expect(Object.keys(en.overlayDetail).sort()).toEqual(expected);
     expect(Object.keys(es.overlayDetail).sort()).toEqual(expected);
+  });
+});
+
+describe("OverlayDetailPage remote indicator", () => {
+  it("marks a remote overlay", () => {
+    mocks.template.remote = true;
+    const badge = mountPage().find(".remote-badge");
+    expect(badge.exists()).toBe(true);
+    expect(badge.text()).toBe(en.overlayDetail.remote.overlay);
+  });
+
+  it("shows nothing for an overlay that is not remote", () => {
+    expect(mountPage().find(".remote-badge").exists()).toBe(false);
   });
 });
