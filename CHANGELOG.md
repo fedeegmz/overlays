@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.8.1] - 2026-12-09
+
 ### Added
 
 - Remote control permissions per overlay: `overlay.json` accepts a top-level `"remote": true` to make an overlay available on the phone (listed, show, hide, presets), and a per-field `"remote": true` to make that field editable there. Both default to `false` and apply to every paired device alike. Fields that are not remote never reach the phone (neither their definition nor their value, also in presets and group presets), and file fields stay read-only even when marked. Presets are applied whole, since they are authored on the desktop. Group presets are listed and can be started remotely only when all their overlays are remote. Remote actions on an overlay that is not remote, or on a group that includes one, get `403` with the new `remote.template_forbidden` error and change nothing. Edits to `overlay.json` apply to the next remote request; connected phones see them on the next state change or when they reconnect. The overlay detail marks remote overlays and their remote fields with a "Remote" badge, and Settings > Remote control explains the flags. The backend logs fields marked remote that have no effect (in an overlay that is not remote, or of `file` type).
@@ -137,7 +139,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Configurable overlays directory and server port via Settings, persisted as JSON.
 - Release workflow (GitHub Actions) building installers for Linux, Windows, and macOS.
 
-[Unreleased]: https://github.com/fedeegmz/overlays/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/fedeegmz/overlays/compare/v0.8.1...HEAD
+[0.8.1]: https://github.com/fedeegmz/overlays/compare/v0.8.0...v0.8.1
 [0.8.0]: https://github.com/fedeegmz/overlays/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/fedeegmz/overlays/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/fedeegmz/overlays/compare/v0.5.0...v0.6.0
